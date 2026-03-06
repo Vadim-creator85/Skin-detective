@@ -1,0 +1,1308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Кожный Детектив</title>
+
+  <!-- ══════════════════════════════════════════
+       PWA — Progressive Web App теги
+       Именно они превращают сайт в «приложение»
+  ══════════════════════════════════════════ -->
+
+  <!-- Подключаем манифест — он описывает приложение для ОС -->
+  <link rel="manifest" href="/manifest.json" />
+
+  <!-- iOS Safari не читает manifest.json, поэтому прописываем отдельно -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="КожДетектив" />
+
+  <!-- Иконки для разных устройств Apple -->
+  <link rel="apple-touch-icon" sizes="152x152" href="/icon-152.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
+
+  <!-- Цвет строки статуса браузера (виден в андроиде) -->
+  <meta name="theme-color" content="#0A1520" />
+  <meta name="msapplication-TileColor" content="#0A1520" />
+  <meta name="msapplication-TileImage" content="/icon-144.png" />
+
+  <!-- Фавиконка для браузеров -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+
+  <!-- SEO и шеринг -->
+  <meta name="description" content="Косметологическая игра: найди настоящую причину проблемы с кожей. 8 клинических кейсов с разбором механизмов." />
+  <meta property="og:title" content="Кожный Детектив" />
+  <meta property="og:description" content="Диагностируй как косметолог. 8 клинических кейсов." />
+  <meta property="og:type" content="website" />
+
+
+  <!-- Telegram Mini App SDK — обязательный скрипт для любого Mini App -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── CSS-переменные: берём цвета из темы Telegram,
+       а если Mini App открыт не в Telegram — используем дефолтные ── */
+    :root {
+      --tg-bg:      var(--tg-theme-bg-color, #0A1520);
+      --tg-text:    var(--tg-theme-text-color, #D4E8F0);
+      --tg-hint:    var(--tg-theme-hint-color, #6B8596);
+      --tg-btn:     var(--tg-theme-button-color, #1A6FA0);
+      --tg-btn-txt: var(--tg-theme-button-text-color, #ffffff);
+      --tg-second:  var(--tg-theme-secondary-bg-color, #111F2C);
+
+      --amber:  #E89A20;
+      --teal:   #1A6FA0;
+      --green:  #2E8B6E;
+      --coral:  #C0392B;
+      --line:   rgba(255,255,255,0.07);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      height: 100%;
+      /* safe-area-inset нужен для iPhone с чёлкой */
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    body {
+      background: var(--tg-bg);
+      color: var(--tg-text);
+      font-family: 'IBM Plex Sans', sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      overscroll-behavior: none; /* убирает резиновый скролл */
+    }
+
+    /* Основной контейнер — скролл только внутри него */
+    #app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      padding: 20px 16px 32px;
+      max-width: 600px;
+      margin: 0 auto;
+      width: 100%;
+      animation: fadeUp .4s ease both;
+    }
+
+    .screen.active { display: flex; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── ТИПОГРАФИЯ ────────────────────────────────────────────────── */
+    .mono {
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    .serif {
+      font-family: 'Playfair Display', serif;
+    }
+
+    .label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--teal);
+    }
+
+    /* ─── ЭКРАН INTRO ───────────────────────────────────────────────── */
+    #screen-intro {
+      align-items: center;
+      text-align: center;
+      justify-content: center;
+      gap: 0;
+    }
+
+    .intro-badge {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--teal);
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    .intro-title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(38px, 11vw, 64px);
+      font-weight: 900;
+      line-height: 1.05;
+      color: #fff;
+      margin-bottom: 6px;
+    }
+
+    .intro-title em {
+      color: var(--amber);
+      font-style: normal;
+    }
+
+    .intro-subtitle {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      color: #4A8090;
+      margin-bottom: 28px;
+    }
+
+    .divider-line {
+      width: 48px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--teal), transparent);
+      margin: 0 auto 28px;
+    }
+
+    .intro-desc {
+      font-size: 14px;
+      color: var(--tg-hint);
+      line-height: 1.75;
+      max-width: 420px;
+      margin-bottom: 32px;
+    }
+
+    .intro-desc strong {
+      color: var(--tg-text);
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 24px;
+      justify-content: center;
+      margin-bottom: 40px;
+    }
+
+    .stat { text-align: center; }
+
+    .stat-n {
+      font-family: 'Playfair Display', serif;
+      font-size: 34px;
+      font-weight: 700;
+      color: var(--amber);
+      line-height: 1;
+    }
+
+    .stat-l {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: #3A6070;
+      margin-top: 3px;
+    }
+
+    .btn {
+      width: 100%;
+      max-width: 320px;
+      padding: 15px 24px;
+      background: linear-gradient(135deg, var(--teal), #0D4A6B);
+      color: #fff;
+      border: none;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: opacity .2s, transform .15s;
+    }
+
+    .btn:active { opacity: .85; transform: scale(.98); }
+
+    /* ─── ЭКРАН ИГРЫ ────────────────────────────────────────────────── */
+    #screen-game { gap: 16px; }
+
+    /* Полоска прогресса */
+    .progress-bar {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 4px;
+    }
+
+    .prog-seg {
+      flex: 1;
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255,255,255,0.08);
+      transition: background .4s;
+    }
+
+    .prog-seg.done    { background: var(--teal); }
+    .prog-seg.current { background: var(--amber); }
+
+    /* Шапка дела */
+    .case-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .case-chip {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      color: var(--teal);
+      background: rgba(26,111,160,.12);
+      border: 1px solid rgba(26,111,160,.3);
+      padding: 3px 9px;
+      border-radius: 3px;
+    }
+
+    .score-chip {
+      margin-left: auto;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      color: var(--amber);
+      letter-spacing: 1px;
+    }
+
+    .case-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.2;
+    }
+
+    /* Карточка пациента */
+    .patient-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .patient-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .patient-emoji { font-size: 26px; }
+
+    .patient-lbl {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: #2A5A6A;
+      text-transform: uppercase;
+    }
+
+    .patient-age { font-size: 13px; color: var(--tg-hint); margin-top: 1px; }
+
+    .complaint {
+      font-size: 14px;
+      color: #C0D8E4;
+      line-height: 1.6;
+      padding: 10px 12px;
+      background: rgba(26,111,160,.07);
+      border-left: 2px solid var(--teal);
+      border-radius: 0 5px 5px 0;
+      margin-bottom: 14px;
+    }
+
+    .clue-section { margin-bottom: 10px; }
+
+    .clue-section:last-child { margin-bottom: 0; }
+
+    .clue-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: var(--amber);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .clue-item {
+      font-size: 13px;
+      color: #6A90A0;
+      line-height: 1.5;
+      padding-left: 14px;
+      position: relative;
+      margin-bottom: 3px;
+    }
+
+    .clue-item::before {
+      content: '→';
+      position: absolute;
+      left: 0;
+      color: #2A5070;
+      font-size: 10px;
+      top: 2px;
+    }
+
+    /* Варианты ответа */
+    .q-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 2.5px;
+      color: #3A6070;
+      text-transform: uppercase;
+    }
+
+    .options { display: flex; flex-direction: column; gap: 9px; }
+
+    .opt {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 13px 14px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, transform .1s;
+      text-align: left;
+      width: 100%;
+    }
+
+    .opt:active:not(.disabled) { transform: scale(.99); }
+
+    .opt:hover:not(.disabled):not(.wrong):not(.correct) {
+      background: rgba(26,111,160,.09);
+      border-color: rgba(26,111,160,.35);
+    }
+
+    .opt.correct {
+      background: rgba(46,139,110,.13);
+      border-color: rgba(46,139,110,.45);
+    }
+
+    .opt.wrong {
+      background: rgba(192,57,43,.08);
+      border-color: rgba(192,57,43,.25);
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .opt.disabled { cursor: default; }
+
+    .opt-key {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: #2A5A6A;
+      min-width: 18px;
+      padding-top: 1px;
+      flex-shrink: 0;
+    }
+
+    .opt.correct .opt-key { color: var(--green); }
+    .opt.wrong   .opt-key { color: var(--coral); }
+
+    .opt-text {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #8AAABB;
+      flex: 1;
+    }
+
+    .opt.correct .opt-text { color: #7DD4B0; }
+
+    .opt-icon {
+      font-size: 15px;
+      min-width: 18px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    /* Хинт после ошибки */
+    .wrong-hint {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: var(--coral);
+      text-align: center;
+      animation: shake .3s ease;
+    }
+
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25%      { transform: translateX(-5px); }
+      75%      { transform: translateX(5px); }
+    }
+
+    /* Блок объяснения */
+    .explanation {
+      background: rgba(46,139,110,.07);
+      border: 1px solid rgba(46,139,110,.22);
+      border-radius: 10px;
+      padding: 18px;
+      animation: fadeUp .4s ease both;
+    }
+
+    .expl-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .expl-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: var(--green);
+      text-transform: uppercase;
+    }
+
+    .pts-earned {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      color: var(--amber);
+    }
+
+    .expl-text {
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: #7AAAA0;
+    }
+
+    .btn-next {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px;
+      background: linear-gradient(135deg, var(--teal), #0D4A6B);
+      color: #fff;
+      border: none;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+
+    .btn-next:active { opacity: .85; }
+
+    /* ─── ЭКРАН ФИНАЛА ──────────────────────────────────────────────── */
+    #screen-final {
+      align-items: center;
+      text-align: center;
+      justify-content: center;
+    }
+
+    .final-badge {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #2A5A6A;
+      text-transform: uppercase;
+      margin-bottom: 28px;
+    }
+
+    /* SVG кольцо с прогрессом */
+    .ring-wrap {
+      position: relative;
+      width: 150px;
+      height: 150px;
+      margin: 0 auto 24px;
+    }
+
+    .ring-wrap svg {
+      transform: rotate(-90deg);
+    }
+
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-score {
+      font-family: 'Playfair Display', serif;
+      font-size: 40px;
+      font-weight: 900;
+      color: var(--amber);
+      line-height: 1;
+    }
+
+    .ring-max {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: #2A5070;
+    }
+
+    .rank-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 26px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .rank-sub {
+      font-size: 13px;
+      color: var(--tg-hint);
+      margin-bottom: 28px;
+    }
+
+    /* Сетка очков по делам */
+    .scores-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      width: 100%;
+      margin-bottom: 28px;
+    }
+
+    .score-cell {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 9px 4px;
+    }
+
+    .sc-num {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 9px;
+      color: #2A5A6A;
+      margin-bottom: 4px;
+    }
+
+    .sc-val {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .sc-3 { color: var(--amber); }
+    .sc-1 { color: #5BA8C4; }
+    .sc-0 { color: #333; }
+
+    .final-cta {
+      font-size: 13px;
+      color: #4A7A8A;
+      line-height: 1.7;
+      padding: 14px;
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin-bottom: 24px;
+      width: 100%;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: #5BA8C4;
+      border: 1px solid rgba(91,168,196,.35);
+      padding: 12px 32px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: background .2s;
+    }
+
+    .btn-ghost:hover { background: rgba(91,168,196,.08); }
+    .btn-ghost:active { opacity: .8; }
+
+    /* Убираем outline на всех кнопках (в Mini App не нужен) */
+    button:focus { outline: none; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ═══════════════════════════════════════
+       ЭКРАН 1: ВСТУПЛЕНИЕ
+  ════════════════════════════════════════ -->
+  <div id="screen-intro" class="screen active">
+    <div class="intro-badge">▸ Мини-игра для пациентов ◂</div>
+
+    <div class="intro-title">Кожный<br><em>Детектив</em></div>
+    <div class="intro-subtitle">Cosmetology Detective Cases · 2026</div>
+
+    <div class="divider-line"></div>
+
+    <p class="intro-desc">
+      Вы получаете карточку пациента — жалобы, образ жизни, ключевые улики.
+      Ваша задача: найти <strong>настоящую причину</strong> проблемы с кожей,
+      как это делает врач-косметолог на приёме.<br><br>
+      С первой попытки — <strong>3 очка</strong>. Со второй — <strong>1 очко</strong>.
+      После каждого дела — разбор механизма.
+    </p>
+
+    <div class="stats-row">
+      <div class="stat">
+        <div class="stat-n" id="total-cases">8</div>
+        <div class="stat-l">дел</div>
+      </div>
+      <div class="stat">
+        <div class="stat-n">24</div>
+        <div class="stat-l">макс. очков</div>
+      </div>
+      <div class="stat">
+        <div class="stat-n">~8</div>
+        <div class="stat-l">минут</div>
+      </div>
+    </div>
+
+    <button class="btn" onclick="startGame()">Открыть первое дело →</button>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       ЭКРАН 2: ИГРА
+  ════════════════════════════════════════ -->
+  <div id="screen-game" class="screen">
+
+    <div class="progress-bar" id="progress-bar"></div>
+
+    <div class="case-meta">
+      <div class="case-chip" id="case-num-chip">Дело №001</div>
+      <div class="score-chip" id="score-chip">Очки: 0</div>
+    </div>
+
+    <div class="case-title" id="case-title"></div>
+
+    <!-- Карточка пациента -->
+    <div class="patient-card">
+      <div class="patient-head">
+        <div class="patient-emoji" id="pat-emoji"></div>
+        <div>
+          <div class="patient-lbl">Карточка пациента</div>
+          <div class="patient-age" id="pat-age"></div>
+        </div>
+      </div>
+      <div class="complaint" id="pat-complaint"></div>
+      <div class="clue-section">
+        <div class="clue-label">Образ жизни</div>
+        <div id="pat-lifestyle"></div>
+      </div>
+      <div class="clue-section" id="clues-section">
+        <div class="clue-label">Ключевые улики</div>
+        <div id="pat-clues"></div>
+      </div>
+    </div>
+
+    <div class="q-label">◈ Ваш диагноз — в чём причина?</div>
+
+    <div class="options" id="options-list"></div>
+
+    <div class="wrong-hint" id="wrong-hint" style="display:none"></div>
+
+    <!-- Блок объяснения (скрыт до правильного ответа) -->
+    <div class="explanation" id="explanation" style="display:none">
+      <div class="expl-head">
+        <div class="expl-label">▸ Разбор дела</div>
+        <div class="pts-earned" id="pts-earned"></div>
+      </div>
+      <div class="expl-text" id="expl-text"></div>
+      <button class="btn-next" id="btn-next" onclick="nextCase()">Следующее дело →</button>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       ЭКРАН 3: ФИНАЛ
+  ════════════════════════════════════════ -->
+  <div id="screen-final" class="screen">
+    <div class="final-badge">▸ Дело закрыто · Итоговый отчёт ◂</div>
+
+    <div class="ring-wrap">
+      <svg width="150" height="150" viewBox="0 0 150 150">
+        <circle cx="75" cy="75" r="60" fill="none"
+                stroke="rgba(255,255,255,0.05)" stroke-width="9"/>
+        <circle cx="75" cy="75" r="60" fill="none"
+                id="ring-arc"
+                stroke="#E89A20" stroke-width="9"
+                stroke-dasharray="0 377"
+                stroke-linecap="round"/>
+      </svg>
+      <div class="ring-center">
+        <div class="ring-score" id="final-score">0</div>
+        <div class="ring-max" id="final-max">из 24</div>
+      </div>
+    </div>
+
+    <div class="rank-title" id="rank-title"></div>
+    <div class="rank-sub"   id="rank-sub"></div>
+
+    <div class="scores-grid" id="scores-grid"></div>
+
+    <div class="final-cta">
+      Кожные проблемы редко решаются одним кремом. За каждым симптомом — 
+      физиологический механизм: гормональный, метаболический, иммунный. 
+      Именно с этой точки зрения я работаю с каждым пациентом.
+    </div>
+
+    <button class="btn-ghost" onclick="restartGame()">↺ Пройти снова</button>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  TELEGRAM MINI APP ИНИЦИАЛИЗАЦИЯ
+//  Это первое, что должно запуститься — сообщаем Telegram,
+//  что приложение готово к работе
+// ═══════════════════════════════════════════════════════
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready();            // говорим Telegram: мы загрузились
+  tg.expand();           // раскрываем на весь экран
+  tg.enableClosingConfirmation(); // предупреждение при случайном закрытии
+}
+
+// ═══════════════════════════════════════════════════════
+//  БАЗА ДАННЫХ ДЕЛ
+// ═══════════════════════════════════════════════════════
+const CASES = [
+  {
+    title: "«Спортсменка с пятнами»",
+    emoji: "🏋️",
+    age: "28 лет",
+    complaint: "Воспалённые высыпания на подбородке и щеках — уже 4 месяца, несмотря на правильное питание.",
+    lifestyle: [
+      "Силовые тренировки 5 раз в неделю",
+      "Принимает сывороточный протеин после зала",
+      "Питается «чисто»: исключила сахар и глютен"
+    ],
+    clues: [
+      "Акне обострилось именно после начала интенсивных тренировок",
+      "Высыпания воспалительные — не комедоны",
+      "До зала кожа была чистой"
+    ],
+    options: [
+      { id: "a", text: "Неправильный уход: нужен сильный очищающий гель и тоник с кислотами" },
+      { id: "b", text: "Гиперандрогения + инсулинорезистентность: нагрузка и IGF-1 из протеина стимулируют сальные железы" },
+      { id: "c", text: "Аллергия на спортивное питание — нужна элиминационная диета" },
+      { id: "d", text: "Стрессовое акне: кортизол от нагрузок активирует себопродукцию" }
+    ],
+    correct: "b",
+    explanation: "Силовые нагрузки повышают тестостерон и IGF-1. Сывороточный протеин дополнительно стимулирует IGF-1 — оба гормона напрямую активируют сальные железы. При скрытой инсулинорезистентности (у активно тренирующихся она встречается чаще, чем думают) гиперандрогения усиливается. Правильный путь: HOMA-IR + свободный тестостерон + ГСПГ — и только потом наружная терапия. Гель и тоник здесь бессильны.",
+    points: 3
+  },
+  {
+    title: "«Месяц на витамине С без результата»",
+    emoji: "🍋",
+    age: "35 лет",
+    complaint: "Упорная пигментация на скулах и над губой — не уходит месяц, несмотря на уход.",
+    lifestyle: [
+      "Регулярно использует сыворотку с витамином C",
+      "SPF применяет только летом",
+      "Принимает оральные контрацептивы уже 2 года"
+    ],
+    clues: [
+      "Пигментация появилась вскоре после назначения ОК",
+      "Симметричная, с чёткими границами",
+      "Летом темнеет значительно сильнее"
+    ],
+    options: [
+      { id: "a", text: "Недостаточная концентрация витамина C — нужна более сильная формула" },
+      { id: "b", text: "Фотостарение — нужен лазер или химический пилинг" },
+      { id: "c", text: "Мелазма с эстрогензависимым компонентом: ОК активируют меланоциты гормонально" },
+      { id: "d", text: "Поствоспалительная гиперпигментация — нужно найти и закрыть источник воспаления" }
+    ],
+    correct: "c",
+    explanation: "Симметричная пигментация, связанная по времени с началом приёма ОК — классическая мелазма с эстрогензависимым компонентом. Эстроген активирует меланоциты на рецепторном уровне, и витамин C, блокирующий лишь один шаг меланогенеза, не способен перекрыть гормональную стимуляцию. Протокол: транексамовая кислота системно (блокирует простагландины → меньше стимуляции пигмента), глутатион, ежедневный SPF 50+. Плюс — обсуждение альтернативной контрацепции.",
+    points: 3
+  },
+  {
+    title: "«Купероз возвращается после лазера»",
+    emoji: "🔴",
+    age: "42 года",
+    complaint: "Стойкое покраснение и сосудистая сетка на щеках, уже третья процедура IPL.",
+    lifestyle: [
+      "Сделала 3 процедуры IPL — эффект держится 2–3 месяца",
+      "Обожает острое, крепкий чай и горячий душ",
+      "Хронические проблемы с ЖКТ"
+    ],
+    clues: [
+      "Покраснение моментально реагирует на тепло и специи",
+      "Сосуды возвращаются стабильно через 2–3 месяца",
+      "ЖКТ-симптомы присутствуют годами"
+    ],
+    options: [
+      { id: "a", text: "Нужен более мощный лазер — Nd:YAG вместо IPL" },
+      { id: "b", text: "Нейрогенное воспаление через TRPV1-рецепторы + вероятный H. pylori" },
+      { id: "c", text: "Розацеа на фоне демодекоза — нужен антипаразитарный курс" },
+      { id: "d", text: "Тонкая чувствительная кожа — требует укрепления барьера" }
+    ],
+    correct: "b",
+    explanation: "Рецидив через 2–3 месяца — красный флаг: убирается следствие, а не причина. Нейрогенное воспаление через TRPV1-рецепторы (триггеры — тепло, острое, алкоголь) и H. pylori (связь с розацеа доказана, эрадикация нередко даёт стойкую ремиссию) — основные подозреваемые. Алгоритм: анализ на H. pylori → соскоб на демодекоз → только затем IPL/Nd:YAG. Параллельно азелаиновая кислота 15–20% и исключение триггеров.",
+    points: 3
+  },
+  {
+    title: "«Лицо опухает каждое утро»",
+    emoji: "😴",
+    age: "38 лет",
+    complaint: "Утром лицо отёкшее — особенно веки и скулы. К обеду проходит само.",
+    lifestyle: [
+      "Спит на боку или на животе",
+      "Работает за компьютером по 10 часов в день",
+      "За полгода набрала 5 кг без изменений в питании"
+    ],
+    clues: [
+      "Отёк самостоятельно уходит к 11–12 часам",
+      "Появилась зябкость и сухость кожи",
+      "Волосы стали выпадать заметно активнее"
+    ],
+    options: [
+      { id: "a", text: "Задержка жидкости от соли: нужно ограничить натрий вечером" },
+      { id: "b", text: "Лимфостаз из-за позы сна: нужен курс лимфодренажного массажа" },
+      { id: "c", text: "Субклинический гипотиреоз: ТТГ, вероятно, выше 2.5 мМЕ/л" },
+      { id: "d", text: "Венозный застой от сидячей работы — больше движения" }
+    ],
+    correct: "c",
+    explanation: "Триада «утренние отёки + набор веса + выпадение волос + зябкость» — классика субклинического гипотиреоза. ТТГ выше 2.5 при формально нормальных T3/T4 — это щитовидная железа, уже работающая на износ. Лимфомассаж снимет отёк симптоматически, но не решит проблему. Первый шаг: ТТГ, св. Т4, св. Т3, антитела к ТПО. Оптимальный ТТГ для кожи и волос — 0.5–2.5 мМЕ/л, а не просто «в пределах лабораторной нормы».",
+    points: 3
+  },
+  {
+    title: "«Кожа состарилась за два года»",
+    emoji: "⏰",
+    age: "44 года",
+    complaint: "Кожа резко «поплыла»: овал, морщины, потеря плотности — за последние 2 года.",
+    lifestyle: [
+      "Активный образ жизни, правильное питание всегда",
+      "Регулярно делает косметологические процедуры",
+      "Цикл стал нерегулярным полгода назад"
+    ],
+    clues: [
+      "Ухудшение именно в последние 2 года — резкое",
+      "Процедуры дают всё меньший эффект",
+      "Нерегулярный цикл появился синхронно с изменениями кожи"
+    ],
+    options: [
+      { id: "a", text: "Нужны более интенсивные процедуры: HIFU, RF-лифтинг, нитевой лифтинг" },
+      { id: "b", text: "Дефицит коллагена: курс инъекций биостимуляторов" },
+      { id: "c", text: "Перименопауза: снижение эстрогена → потеря до 30% коллагена в первые 5 лет" },
+      { id: "d", text: "Дефицит белка в питании — нужен гидролизованный коллаген" }
+    ],
+    correct: "c",
+    explanation: "Резкое ухудшение состояния кожи на фоне нерегулярного цикла у женщины 44 лет — перименопауза. Эстроген поддерживает синтез коллагена, активность фибробластов и уровень гиалуроновой кислоты. В первые 5 лет после снижения эстрогена кожа теряет до 30% коллагена — это данные нескольких когортных исследований. HIFU и биостимуляторы дадут результат, но неполный, без работы с гормональным фоном. Минимум: ФСГ, эстрадиол, ГСПГ. Дальше — совместная работа с гинекологом-эндокринологом.",
+    points: 3
+  },
+  {
+    title: "«Ретинол оказался врагом»",
+    emoji: "⚗️",
+    age: "33 года",
+    complaint: "Попробовала ретинол — кожа облезла и покраснела. Бросила через 2 недели.",
+    lifestyle: [
+      "Наносила ретинол 0.3% на всё лицо ежедневно с первого дня",
+      "Продолжила утром наносить активы с кислотами",
+      "SPF не использовала"
+    ],
+    clues: [
+      "Раздражение появилось примерно на 5–7 день",
+      "Кожа «горела» и шелушилась",
+      "После отмены кожа быстро пришла в норму"
+    ],
+    options: [
+      { id: "a", text: "Ретинол действительно не подошёл: нужна замена на пептиды" },
+      { id: "b", text: "Ошибка введения: слишком высокая частота, нет «сэндвича», нет SPF" },
+      { id: "c", text: "Аллергическая реакция — нужна консультация дерматолога" },
+      { id: "d", text: "Кожа слишком чувствительная для ретинола — только ретинальдегид" }
+    ],
+    correct: "b",
+    explanation: "Это не «ретинол не подходит» — это классическая ошибка введения. Максимальная концентрация + ежедневно + кислоты утром + без SPF = гарантированное раздражение у любого типа кожи. Правильный протокол: 2–3 раза в неделю в первый месяц, метод «сэндвич» (крем → ретинол → крем снижает раздражение без потери эффективности), никаких кислот в тот же день, SPF 50+ утром обязательно. Период адаптации — 4–6 недель. После — один из сильнейших anti-age инструментов с серьёзной доказательной базой.",
+    points: 3
+  },
+  {
+    title: "«Желтоватый тон и плывущий овал»",
+    emoji: "🍯",
+    age: "47 лет",
+    complaint: "Кожа потеряла упругость, появился желтоватый оттенок, овал «поплыл».",
+    lifestyle: [
+      "Любит сладкое: фрукты, соки, десерты каждый день",
+      "Регулярные процедуры: биоревитализация, мезотерапия",
+      "Эффект от процедур держится всё меньше"
+    ],
+    clues: [
+      "Желтоватый оттенок — не загар, не воспаление",
+      "Кожа визуально стала «гуще», но менее эластичной",
+      "Последние 2 года сдаёт всё больше"
+    ],
+    options: [
+      { id: "a", text: "Нужны более частые и концентрированные процедуры" },
+      { id: "b", text: "Гликация коллагена из-за хронически повышенного сахара: AGEs накапливаются в дерме" },
+      { id: "c", text: "Возрастная атрофия: нужны биостимуляторы с полимолочной кислотой" },
+      { id: "d", text: "Дефицит витамина C: коллаген не синтезируется без него" }
+    ],
+    correct: "b",
+    explanation: "Желтоватый оттенок + «плывущий» овал + процедуры работают всё хуже = типичная картина гликации. AGEs — конечные продукты гликирования — коричнево-желтоватые соединения, которые делают коллагеновые волокна жёсткими и ломкими. Сколько ни коли гиалуронку — она не исправит «задубевший» коллаген. Нужен HbA1c, и если выше 5.5% — антигликационный протокол: ↓ быстрых углеводов, карнозин, альфа-липоевая кислота, ресвератрол, стабилизация гликемии. Только тогда процедуры снова начнут «держаться».",
+    points: 3
+  },
+  {
+    title: "«Кожа и хронический стресс»",
+    emoji: "🧠",
+    age: "39 лет",
+    complaint: "Кожа плохо реагирует на процедуры, персистирующее акне, «уставший» вид.",
+    lifestyle: [
+      "Руководящая должность, постоянные дедлайны",
+      "Сон 5–6 часов, часто прерывистый",
+      "В отпуске кожа «расцветает» — по её словам"
+    ],
+    clues: [
+      "В отпуске кожа видимо улучшается за 1–2 недели",
+      "Регенерация после процедур медленная",
+      "Акне обостряется строго в периоды высокой нагрузки"
+    ],
+    options: [
+      { id: "a", text: "Нарушение ухода во время стресса: забывает наносить средства" },
+      { id: "b", text: "Хронически повышенный кортизол подавляет синтез коллагена и нарушает барьер кожи" },
+      { id: "c", text: "Дефицит сна нарушает регенерацию — нужна нормализация режима" },
+      { id: "d", text: "Питание ухудшается в стресс — нужна нутрициологическая коррекция" }
+    ],
+    correct: "b",
+    explanation: "Хронически повышенный кортизол — один из наиболее недооценённых факторов преждевременного старения. Кортизол подавляет TGF-β → ↓ синтез коллагена, одновременно активирует MMP → деградация существующего коллагена, нарушает барьерную функцию → TEWL ↑, стимулирует сальные железы → акне. Именно поэтому кожа «расцветает» в отпуске — убирается хроническая кортизоловая нагрузка. Anti-age процедура на фоне хронического стресса даёт 40–60% от потенциала. Работа со стрессом — часть протокола омоложения.",
+    points: 3
+  }
+];
+
+// ═══════════════════════════════════════════════════════
+//  СОСТОЯНИЕ ИГРЫ
+// ═══════════════════════════════════════════════════════
+let state = {
+  caseIdx: 0,
+  totalScore: 0,
+  wrongTries: [],   // id вариантов, которые уже пробовали в текущем деле
+  attempts: 0,      // сколько попыток в текущем деле
+  revealed: false,  // показан ли правильный ответ
+  caseScores: [],   // очки за каждое дело
+};
+
+// ═══════════════════════════════════════════════════════
+//  НАВИГАЦИЯ МЕЖДУ ЭКРАНАМИ
+// ═══════════════════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = document.getElementById('screen-' + id);
+  el.classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+// ═══════════════════════════════════════════════════════
+//  ЗАПУСК ИГРЫ
+// ═══════════════════════════════════════════════════════
+function startGame() {
+  state = {
+    caseIdx: 0,
+    totalScore: 0,
+    wrongTries: [],
+    attempts: 0,
+    revealed: false,
+    caseScores: [],
+  };
+  renderCase();
+  showScreen('game');
+
+  // Показываем кнопку «Назад» в Telegram, чтобы пользователь мог
+  // вернуться к вступлению, не закрывая Mini App
+  if (tg) tg.BackButton.show();
+  if (tg) tg.BackButton.onClick(() => showScreen('intro'));
+}
+
+// ═══════════════════════════════════════════════════════
+//  РЕНДЕР ТЕКУЩЕГО ДЕЛА
+// ═══════════════════════════════════════════════════════
+function renderCase() {
+  const c = CASES[state.caseIdx];
+  const n = state.caseIdx;
+
+  // Прогресс-бар
+  const bar = document.getElementById('progress-bar');
+  bar.innerHTML = CASES.map((_, i) => {
+    const cls = i < n ? 'done' : i === n ? 'current' : '';
+    return `<div class="prog-seg ${cls}"></div>`;
+  }).join('');
+
+  // Шапка
+  document.getElementById('case-num-chip').textContent =
+    `Дело №${String(n + 1).padStart(3, '0')}`;
+  document.getElementById('score-chip').textContent =
+    `Очки: ${state.totalScore}`;
+  document.getElementById('case-title').textContent = c.title;
+
+  // Пациент
+  document.getElementById('pat-emoji').textContent = c.emoji;
+  document.getElementById('pat-age').textContent = c.age;
+  document.getElementById('pat-complaint').textContent = c.complaint;
+
+  document.getElementById('pat-lifestyle').innerHTML =
+    c.lifestyle.map(l => `<div class="clue-item">${l}</div>`).join('');
+
+  const cluesEl = document.getElementById('clues-section');
+  if (c.clues && c.clues.length) {
+    document.getElementById('pat-clues').innerHTML =
+      c.clues.map(cl => `<div class="clue-item">${cl}</div>`).join('');
+    cluesEl.style.display = '';
+  } else {
+    cluesEl.style.display = 'none';
+  }
+
+  // Варианты ответов
+  const list = document.getElementById('options-list');
+  list.innerHTML = c.options.map(opt => `
+    <button class="opt" id="opt-${opt.id}" onclick="handleSelect('${opt.id}')">
+      <span class="opt-key">${opt.id.toUpperCase()}</span>
+      <span class="opt-text">${opt.text}</span>
+      <span class="opt-icon" id="icon-${opt.id}"></span>
+    </button>
+  `).join('');
+
+  // Сброс вспомогательных элементов
+  document.getElementById('wrong-hint').style.display = 'none';
+  document.getElementById('explanation').style.display = 'none';
+}
+
+// ═══════════════════════════════════════════════════════
+//  ОБРАБОТКА ВЫБОРА ОТВЕТА
+// ═══════════════════════════════════════════════════════
+function handleSelect(optId) {
+  if (state.revealed) return;
+  if (state.wrongTries.includes(optId)) return;
+
+  const c = CASES[state.caseIdx];
+
+  if (optId === c.correct) {
+    // ── Правильный ответ ──────────────────────────────
+    const pts = state.attempts === 0 ? 3 : 1;
+    state.totalScore += pts;
+    state.caseScores.push(pts);
+    state.revealed = true;
+
+    // Подсвечиваем правильный вариант
+    const optEl = document.getElementById('opt-' + optId);
+    optEl.classList.add('correct', 'disabled');
+    document.getElementById('icon-' + optId).textContent = '✓';
+
+    // Показываем объяснение
+    document.getElementById('pts-earned').textContent = `+${pts} очка`;
+    document.getElementById('expl-text').textContent = c.explanation;
+
+    const isLast = state.caseIdx === CASES.length - 1;
+    document.getElementById('btn-next').textContent =
+      isLast ? 'Получить результат →'
+              : `Дело №${String(state.caseIdx + 2).padStart(3, '0')} →`;
+
+    const expl = document.getElementById('explanation');
+    expl.style.display = '';
+    // Плавно скроллим к объяснению
+    setTimeout(() => expl.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+
+    // Вибрация через Telegram — лёгкий тактильный отклик
+    if (tg) tg.HapticFeedback.notificationOccurred('success');
+
+    // Обновляем счёт в шапке
+    document.getElementById('score-chip').textContent =
+      `Очки: ${state.totalScore}`;
+
+  } else {
+    // ── Неправильный ответ ────────────────────────────
+    state.wrongTries.push(optId);
+    state.attempts++;
+
+    const optEl = document.getElementById('opt-' + optId);
+    optEl.classList.add('wrong');
+    document.getElementById('icon-' + optId).textContent = '✗';
+
+    // Хинт
+    const hint = document.getElementById('wrong-hint');
+    hint.style.display = '';
+    hint.textContent = state.attempts === 1
+      ? 'Не то. Ищите глубже — ещё одна попытка.'
+      : 'Последняя подсказка: думайте о механизме, а не о симптоме.';
+
+    // Вибрация — ошибка
+    if (tg) tg.HapticFeedback.notificationOccurred('error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  ПЕРЕХОД К СЛЕДУЮЩЕМУ ДЕЛУ
+// ═══════════════════════════════════════════════════════
+function nextCase() {
+  const isLast = state.caseIdx === CASES.length - 1;
+
+  if (isLast) {
+    showFinal();
+  } else {
+    state.caseIdx++;
+    state.wrongTries = [];
+    state.attempts   = 0;
+    state.revealed   = false;
+    renderCase();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  ФИНАЛЬНЫЙ ЭКРАН
+// ═══════════════════════════════════════════════════════
+function showFinal() {
+  showScreen('final');
+
+  const max = CASES.length * 3;
+  const score = state.totalScore;
+  const pct = Math.round((score / max) * 100);
+
+  // Анимированное SVG-кольцо
+  const circ = 2 * Math.PI * 60;    // длина окружности r=60
+  const dash = (pct / 100) * circ;
+  const arc = document.getElementById('ring-arc');
+  // Сначала 0, потом через 50ms анимируем
+  setTimeout(() => {
+    arc.style.transition = 'stroke-dasharray 1.2s ease';
+    arc.setAttribute('stroke-dasharray', `${dash} ${circ}`);
+  }, 50);
+
+  document.getElementById('final-score').textContent = score;
+  document.getElementById('final-max').textContent = `из ${max}`;
+
+  // Звание
+  let rankTitle, rankSub, rankColor;
+  if      (pct >= 90) { rankTitle = 'Главный детектив';    rankSub = 'Диагностируете как опытный косметолог'; rankColor = '#E89A20'; }
+  else if (pct >= 70) { rankTitle = 'Старший следователь'; rankSub = 'Хорошее понимание причин проблем с кожей'; rankColor = '#5BA8C4'; }
+  else if (pct >= 50) { rankTitle = 'Детектив-стажёр';     rankSub = 'Думаете в правильном направлении'; rankColor = '#7CB87A'; }
+  else                { rankTitle = 'Новобранец';           rankSub = 'Теперь знаете, где искать причины'; rankColor = '#7A7A7A'; }
+
+  document.getElementById('rank-title').textContent = rankTitle;
+  document.getElementById('rank-title').style.color = rankColor;
+  document.getElementById('rank-sub').textContent   = rankSub;
+  arc.setAttribute('stroke', rankColor);
+
+  // Сетка очков по делам
+  const grid = document.getElementById('scores-grid');
+  grid.innerHTML = CASES.map((_, i) => {
+    const s = state.caseScores[i] ?? 0;
+    const cls = s === 3 ? 'sc-3' : s === 1 ? 'sc-1' : 'sc-0';
+    const star = s > 0 ? `${s}★` : '—';
+    return `
+      <div class="score-cell">
+        <div class="sc-num">Дело ${String(i+1).padStart(2,'0')}</div>
+        <div class="sc-val ${cls}">${star}</div>
+      </div>`;
+  }).join('');
+
+  // Скрываем кнопку «Назад» Telegram на финальном экране
+  if (tg) tg.BackButton.hide();
+
+  // Показываем MainButton Telegram с шерингом результата
+  if (tg) {
+    tg.MainButton.text = `Результат: ${score}/${max} — ${rankTitle}`;
+    tg.MainButton.show();
+    tg.MainButton.onClick(() => {
+      // Отправляем данные боту — тот может сделать пост в канал
+      tg.sendData(JSON.stringify({ score, max, rank: rankTitle }));
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  РЕСТАРТ
+// ═══════════════════════════════════════════════════════
+function restartGame() {
+  if (tg) tg.MainButton.hide();
+  // Перемешиваем дела для разнообразия
+  CASES.sort(() => Math.random() - .5);
+  startGame();
+}
+</script>
+
+  <!-- ══════════════════════════════════════════
+       Регистрация сервис-воркера
+       Это нужно делать в конце страницы, когда
+       основной контент уже загружен
+  ══════════════════════════════════════════ -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      // Регистрируем SW только после полной загрузки страницы
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+          .then(reg => {
+            console.log('[PWA] Сервис-воркер зарегистрирован ✓', reg.scope);
+          })
+          .catch(err => {
+            console.warn('[PWA] Ошибка регистрации SW:', err);
+          });
+      });
+    }
+
+    // ── Баннер «Добавить на экран» ────────────────────────────
+    // На Android Chrome этот баннер появляется автоматически.
+    // Здесь мы перехватываем событие и можем показать его в нужный
+    // момент (например, после прохождения первого дела).
+    let deferredPrompt = null;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); // не показываем автоматически
+      deferredPrompt = e;
+
+      // Показываем подсказку через 30 секунд (пациент уже в игре)
+      setTimeout(() => {
+        if (deferredPrompt) showInstallBanner();
+      }, 30000);
+    });
+
+    function showInstallBanner() {
+      const banner = document.createElement('div');
+      banner.id = 'install-banner';
+      banner.style.cssText = `
+        position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+        background: linear-gradient(135deg, #1A6FA0, #0D4A6B);
+        color: white; padding: 12px 20px; border-radius: 12px;
+        font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+        letter-spacing: 1px; text-align: center; z-index: 9999;
+        box-shadow: 0 8px 24px rgba(26,111,160,0.5);
+        cursor: pointer; max-width: 280px;
+        animation: bannerUp 0.4s ease both;
+      `;
+      banner.innerHTML = `
+        <div style="margin-bottom:6px;font-size:13px;">📱 Добавить на экран</div>
+        <div style="color:rgba(255,255,255,0.7);font-size:10px;letter-spacing:1.5px;">
+          Запускать без браузера
+        </div>
+      `;
+      banner.onclick = () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then(() => {
+            deferredPrompt = null;
+            banner.remove();
+          });
+        }
+      };
+
+      // Добавляем анимацию
+      const style = document.createElement('style');
+      style.textContent = `@keyframes bannerUp { from{opacity:0;transform:translateX(-50%) translateY(20px)} to{opacity:1;transform:translateX(-50%) translateY(0)} }`;
+      document.head.appendChild(style);
+
+      document.body.appendChild(banner);
+
+      // Скрываем через 8 секунд если не нажали
+      setTimeout(() => {
+        if (banner.parentNode) {
+          banner.style.opacity = '0';
+          banner.style.transition = 'opacity 0.5s';
+          setTimeout(() => banner.remove(), 500);
+        }
+      }, 8000);
+    }
+  </script>
+
+</body>
+</html>
